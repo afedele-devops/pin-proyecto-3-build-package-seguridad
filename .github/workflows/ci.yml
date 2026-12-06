@@ -21,10 +21,21 @@ jobs:
       - name: Obtener el código
         uses: actions/checkout@v4
 
-      # TODO: configurar la construcción reproducible del artefacto con Docker.
-      - name: Construcción del artefacto
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
         run: |
-          echo "Pendiente: agregar el build cuando se incorpore el Dockerfile."
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Ejecutar pruebas
+        run: pytest
+
+      - name: Construir imagen Docker
+        run: docker build --tag pin-catalog-api:${{ github.sha }} .
 
       # TODO: generar y conservar el SBOM en formato CycloneDX o SPDX.
       - name: Generación del SBOM

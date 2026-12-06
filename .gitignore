@@ -21,6 +21,12 @@ crash.*.log
 *.tmp
 tmp/
 temp/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+/data/
 
 # Sistema operativo y editores
 .DS_Store
