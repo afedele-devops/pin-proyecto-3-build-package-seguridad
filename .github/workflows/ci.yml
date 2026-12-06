@@ -1,0 +1,38 @@
+name: Build, SBOM y verificación de firma
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  project-pipeline:
+    name: Pipeline del Proyecto 3
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@v4
+
+      # TODO: configurar la construcción reproducible del artefacto con Docker.
+      - name: Construcción del artefacto
+        run: |
+          echo "Pendiente: agregar el build cuando se incorpore el Dockerfile."
+
+      # TODO: generar y conservar el SBOM en formato CycloneDX o SPDX.
+      - name: Generación del SBOM
+        run: |
+          echo "Pendiente: agregar la herramienta y el formato de SBOM elegidos."
+
+      # TODO: verificar con Cosign la firma del artefacto publicado.
+      # Definir antes la referencia de imagen y el método de verificación.
+      - name: Verificación de firma
+        run: |
+          echo "Pendiente: configurar Cosign, la imagen y la verificación de firma."
