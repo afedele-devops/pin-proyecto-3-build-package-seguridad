@@ -49,10 +49,14 @@ Ejecutar `make test` para correr las pruebas. La documentación interactiva de F
 ### Construir y ejecutar con Docker
 
 ```bash
+make docker-build
+make sbom
 make docker-run
 ```
 
 `make docker-run` construye la imagen, crea el volumen si hace falta e inicia el contenedor en primer plano; detenerlo con `Ctrl+C`. También se puede ejecutar `make docker-build` por separado. El volumen conserva el JSON al eliminar y recrear el contenedor.
+
+`make sbom` genera el SBOM CycloneDX de la imagen en `artifacts/sbom/pin-catalog-api.cdx.json`. El mismo archivo se publica como artefacto de ejecución en GitHub Actions.
 
 ## Entregables
 

@@ -37,10 +37,26 @@ jobs:
       - name: Construir imagen Docker
         run: docker build --tag pin-catalog-api:${{ github.sha }} .
 
-      # TODO: generar y conservar el SBOM en formato CycloneDX o SPDX.
       - name: Generación del SBOM
         run: |
-          echo "Pendiente: agregar la herramienta y el formato de SBOM elegidos."
+          mkdir -p artifacts/sbom
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/work" \
+            -w /work \
+            anchore/syft:v1.57.2 scan \
+            docker:pin-catalog-api:${{ github.sha }} \
+            -o cyclonedx-json=artifacts/sbom/pin-catalog-api.cdx.json
+
+      - name: Validar SBOM CycloneDX
+        run: |
+          python -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
+
+      - name: Publicar SBOM como artefacto de workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: pin-catalog-api-sbom
+          path: artifacts/sbom/pin-catalog-api.cdx.json
 
       # TODO: verificar con Cosign la firma del artefacto publicado.
       # Definir antes la referencia de imagen y el método de verificación.
