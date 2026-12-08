@@ -140,6 +140,19 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             "$IMAGE@${{ steps.digest.outputs.digest }}"
 
+      - name: Rechazar identidad OIDC no autorizada
+        run: |
+          set -euo pipefail
+          if cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/no-autorizado.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE@${{ steps.digest.outputs.digest }}" \
+            > /dev/null 2>&1; then
+            echo "::error::Cosign aceptó una identidad OIDC no autorizada"
+            exit 1
+          fi
+          echo "Cosign rechazó la firma para la identidad OIDC no autorizada, como se esperaba."
+
       - name: Verificar attestation CycloneDX
         timeout-minutes: 5
         run: |
