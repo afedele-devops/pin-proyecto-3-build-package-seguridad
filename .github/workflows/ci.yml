@@ -1,22 +1,19 @@
-name: Build, SBOM y verificación de firma
+name: Build, SBOM, publicación y verificación
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  project-pipeline:
-    name: Pipeline del Proyecto 3
+  validate:
+    name: Pruebas, build y SBOM (runner hospedado)
     runs-on: ubuntu-latest
-
     steps:
       - name: Obtener el código
         uses: actions/checkout@v4
@@ -37,7 +34,7 @@ jobs:
       - name: Construir imagen Docker
         run: docker build --tag pin-catalog-api:${{ github.sha }} .
 
-      - name: Generación del SBOM
+      - name: Generar SBOM CycloneDX
         run: |
           mkdir -p artifacts/sbom
           docker run --rm \
@@ -48,18 +45,113 @@ jobs:
             docker:pin-catalog-api:${{ github.sha }} \
             -o cyclonedx-json=artifacts/sbom/pin-catalog-api.cdx.json
 
-      - name: Validar SBOM CycloneDX
+      - name: Validar SBOM
         run: |
           python -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
 
-      - name: Publicar SBOM como artefacto de workflow
+      - name: Publicar SBOM de CI
         uses: actions/upload-artifact@v4
         with:
-          name: pin-catalog-api-sbom
+          name: pin-catalog-api-sbom-${{ github.sha }}
           path: artifacts/sbom/pin-catalog-api.cdx.json
 
-      # TODO: verificar con Cosign la firma del artefacto publicado.
-      # Definir antes la referencia de imagen y el método de verificación.
-      - name: Verificación de firma
+  publish-sign-verify:
+    name: Publicar, firmar y verificar (runner privado)
+    needs: validate
+    # Este job nunca corre en pull_request. Solo procesa main confiable.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, linux, x64, harbor]
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HARBOR_HOST: harbor.test
+      IMAGE: harbor.test/pin-catalog/pin-catalog-api
+      IMAGE_TAG: ${{ github.sha }}
+      DOCKER_CONFIG: ${{ runner.temp }}/docker-config
+    steps:
+      - name: Obtener el código confiable de main
+        uses: actions/checkout@v4
+
+      - name: Instalar Cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Preparar configuración temporal de Docker
+        run: install -d -m 700 "$DOCKER_CONFIG"
+
+      - name: Autenticarse en Harbor por HTTPS
+        env:
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
         run: |
-          echo "Pendiente: configurar Cosign, la imagen y la verificación de firma."
+          set -euo pipefail
+          test -n "$HARBOR_USERNAME"
+          test -n "$HARBOR_PASSWORD"
+          printf '%s' "$HARBOR_PASSWORD" |
+            docker login "$HARBOR_HOST" \
+              --username "$HARBOR_USERNAME" \
+              --password-stdin
+
+      - name: Construir y generar SBOM de la imagen de publicación
+        run: |
+          set -euo pipefail
+          docker build --tag "$IMAGE:$IMAGE_TAG" .
+          mkdir -p artifacts/sbom
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/work" \
+            -w /work \
+            anchore/syft:v1.57.2 scan \
+            "docker:$IMAGE:$IMAGE_TAG" \
+            -o cyclonedx-json=artifacts/sbom/pin-catalog-api.cdx.json
+          python -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
+
+      - name: Publicar imagen
+        run: docker push "$IMAGE:$IMAGE_TAG"
+
+      - name: Obtener digest publicado
+        id: digest
+        run: |
+          set -euo pipefail
+          REFERENCE="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$IMAGE_TAG")"
+          DIGEST="${REFERENCE##*@}"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Imagen publicada: $IMAGE@$DIGEST"
+
+      - name: Firmar imagen con identidad OIDC de GitHub
+        run: cosign sign --yes "$IMAGE@${{ steps.digest.outputs.digest }}"
+
+      - name: Adjuntar SBOM firmado a la imagen
+        run: |
+          cosign attest --yes \
+            --type cyclonedx \
+            --predicate artifacts/sbom/pin-catalog-api.cdx.json \
+            "$IMAGE@${{ steps.digest.outputs.digest }}"
+
+      - name: Verificar firma e identidad OIDC
+        run: |
+          cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE@${{ steps.digest.outputs.digest }}"
+
+      - name: Verificar attestation CycloneDX
+        run: |
+          cosign verify-attestation \
+            --type cyclonedx \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE@${{ steps.digest.outputs.digest }}"
+
+      - name: Publicar SBOM de la imagen publicada
+        uses: actions/upload-artifact@v4
+        with:
+          name: pin-catalog-api-release-sbom-${{ github.sha }}
+          path: artifacts/sbom/pin-catalog-api.cdx.json
+
+      - name: Eliminar credenciales temporales de Docker
+        if: always()
+        run: rm -rf -- "$DOCKER_CONFIG"
