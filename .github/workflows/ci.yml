@@ -70,7 +70,6 @@ jobs:
       HARBOR_HOST: harbor.test
       IMAGE: harbor.test/pin-catalog/pin-catalog-api
       IMAGE_TAG: ${{ github.sha }}
-      DOCKER_CONFIG: ${{ runner.temp }}/docker-config
     steps:
       - name: Obtener el código confiable de main
         uses: actions/checkout@v4
@@ -79,7 +78,10 @@ jobs:
         uses: sigstore/cosign-installer@v4.1.4
 
       - name: Preparar configuración temporal de Docker
-        run: install -d -m 700 "$DOCKER_CONFIG"
+        run: |
+          DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          install -d -m 700 "$DOCKER_CONFIG"
 
       - name: Autenticarse en Harbor por HTTPS
         env:
@@ -154,4 +156,7 @@ jobs:
 
       - name: Eliminar credenciales temporales de Docker
         if: always()
-        run: rm -rf -- "$DOCKER_CONFIG"
+        run: |
+          if [[ -n "${DOCKER_CONFIG:-}" && -d "$DOCKER_CONFIG" ]]; then
+            rm -rf -- "$DOCKER_CONFIG"
+          fi
