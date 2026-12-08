@@ -47,7 +47,7 @@ jobs:
 
       - name: Validar SBOM
         run: |
-          python -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
+          python3 -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
 
       - name: Publicar SBOM de CI
         uses: actions/upload-artifact@v4
@@ -108,7 +108,7 @@ jobs:
             anchore/syft:v1.57.2 scan \
             "docker:$IMAGE:$IMAGE_TAG" \
             -o cyclonedx-json=artifacts/sbom/pin-catalog-api.cdx.json
-          python -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
+          python3 -c "import json; bom=json.load(open('artifacts/sbom/pin-catalog-api.cdx.json')); assert bom.get('bomFormat') == 'CycloneDX'; assert bom.get('components'); print(f\"SBOM válido: {len(bom['components'])} componentes\")"
 
       - name: Publicar imagen
         run: docker push "$IMAGE:$IMAGE_TAG"
