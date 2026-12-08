@@ -75,7 +75,9 @@ make docker-run
 
 ### Entorno local con Terraform
 
-Terraform administra el contenedor de la API y el volumen persistente `pin-catalog-data`; Harbor permanece gestionado por Docker Compose. El contenedor usa la imagen local `pin-catalog-api:local` y publica el puerto 8000 solo en `127.0.0.1`.
+Terraform administra el contenedor de la API y el volumen persistente `pin-catalog-data`; Harbor permanece gestionado por Docker Compose. El contenedor usa la imagen local `pin-catalog-api:local` y publica el puerto 8001 solo en `127.0.0.1` para evitar el conflicto con `penpot-mcp`, que ya usa el puerto 8000.
+
+Terraform se aplicó con autorización. `GET http://127.0.0.1:8001/health` respondió `{"status":"ok"}`; un registro temporal sobrevivió al reinicio del contenedor y fue eliminado después. Un `terraform plan` posterior no mostró cambios. Harbor y la VM no se modificaron durante esta aplicación.
 
 ```bash
 make docker-build

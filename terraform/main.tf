@@ -28,7 +28,7 @@ resource "docker_container" "api" {
 
   ports {
     internal = 8000
-    external = 8000
+    external = 8001
     ip       = "127.0.0.1"
   }
 
@@ -40,7 +40,7 @@ resource "docker_container" "api" {
 
 output "api_url" {
   description = "URL local de la API."
-  value       = "http://127.0.0.1:8000"
+  value       = "http://127.0.0.1:8001"
 }
 
 output "catalog_volume" {
