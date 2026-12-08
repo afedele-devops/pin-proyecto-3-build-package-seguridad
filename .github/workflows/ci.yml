@@ -153,6 +153,25 @@ jobs:
           fi
           echo "Cosign rechazó la firma para la identidad OIDC no autorizada, como se esperaba."
 
+      - name: Rechazar digest alterado
+        run: |
+          set -euo pipefail
+          DIGEST="${{ steps.digest.outputs.digest }}"
+          HEX="${DIGEST#sha256:}"
+          LAST="${HEX: -1}"
+          REPLACEMENT=0
+          [[ "$LAST" == "0" ]] && REPLACEMENT=1
+          INVALID_DIGEST="sha256:${HEX:0:63}${REPLACEMENT}"
+          if cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE@$INVALID_DIGEST" \
+            > /dev/null 2>&1; then
+            echo "::error::Cosign aceptó un digest alterado"
+            exit 1
+          fi
+          echo "Cosign rechazó el digest alterado, como se esperaba."
+
       - name: Verificar attestation CycloneDX
         timeout-minutes: 5
         run: |
