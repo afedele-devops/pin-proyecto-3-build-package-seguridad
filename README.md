@@ -35,6 +35,8 @@ La API representa un catálogo JSON de más de 50 productos e insumos de una emp
 - `PUT /products/{sku}`: actualiza el nombre y la categoría de un producto existente.
 - `DELETE /products/{sku}`: elimina un producto existente.
 
+Como demostración complementaria, se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo; las capturas secuenciales se incluyen con las evidencias del paquete final.
+
 La aplicación utiliza capas de dominio, aplicación, API e infraestructura. El JSON se inicializa con los productos de ejemplo solo si todavía no existe; las altas posteriores se guardan en el archivo. No se usa una base de datos.
 
 ### GitHub Actions, Harbor y Cosign
