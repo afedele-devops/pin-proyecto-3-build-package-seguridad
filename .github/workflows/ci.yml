@@ -141,12 +141,15 @@ jobs:
             "$IMAGE@${{ steps.digest.outputs.digest }}"
 
       - name: Verificar attestation CycloneDX
+        timeout-minutes: 5
         run: |
           cosign verify-attestation \
+            --timeout 2m \
             --type cyclonedx \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "$IMAGE@${{ steps.digest.outputs.digest }}"
+            "$IMAGE@${{ steps.digest.outputs.digest }}" \
+            > /dev/null
 
       - name: Publicar SBOM de la imagen publicada
         uses: actions/upload-artifact@v4
