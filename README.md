@@ -50,7 +50,7 @@ Antes de habilitar el job:
 3. Añadir en GitHub los secretos de repositorio `HARBOR_USERNAME` y `HARBOR_PASSWORD`. No poner credenciales en el YAML, el repositorio ni los logs.
 4. Restringir el permiso de escritura del repositorio a mantenedores de confianza. El plan actual de GitHub no permite proteger `main` en este repositorio privado; por eso el job privilegiado se limita a eventos `push` en `main` y `workflow_dispatch` en `main`, y nunca corre para `pull_request`.
 
-La ejecución remota [48000232463](https://github.com/afedele-devops/pin-proyecto-3-build-package-seguridad/actions/runs/48000232463) validó el flujo de extremo a extremo. Publicó la imagen `pin-catalog-api` en Harbor con digest `sha256:7a17b80c6e7659367859bc981ba22698d16ee185a26bc0bf1d326061f6a4665c`, verificó firma y attestation CycloneDX y publicó el SBOM como artefacto del run. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado.
+La ejecución remota [48000232463](https://github.com/afedele-devops/pin-proyecto-3-build-package-seguridad/actions/runs/48000232463) validó el flujo de extremo a extremo. La ejecución posterior [48056882614](https://github.com/afedele-devops/pin-proyecto-3-build-package-seguridad/actions/runs/48056882614) volvió a pasar y añadió una prueba negativa: Cosign rechazó la imagen cuando se verificó con una identidad OIDC no autorizada. El run publicó la imagen por digest, verificó firma y attestation CycloneDX y publicó el SBOM. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado.
 
 ### Ejecutar localmente
 
