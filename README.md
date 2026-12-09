@@ -24,7 +24,7 @@ Versiones comprobadas en el entorno de trabajo: Python 3.14.4 en el host y Pytho
 2. **Construir la imagen y generar el SBOM** según [Construir y ejecutar con Docker](#construir-y-ejecutar-con-docker).
 3. **Publicar, firmar y verificar la imagen en CI**; el flujo y sus requisitos están en [GitHub Actions, Harbor y Cosign](#github-actions-harbor-y-cosign). El workflow se ejecuta para `push` a `main` o `workflow_dispatch` en `main`; los `pull_request` no publican en Harbor.
 4. **Desplegar el digest verificado** mediante [Terraform](#entorno-local-con-terraform). El script verifica firma y attestation, presenta el plan y requiere escribir `APPLY` para ejecutarlo.
-5. **Comprobar la API y la persistencia** con la [evidencia del despliegue](../Evidencias%20Proyecto%203/terraform-apply-persistence.md) y revisar la [demostración CRUD](../Evidencias%20Proyecto%203/demo-crud-api.md). El resto de las capturas y registros está en el [índice de evidencias](../Evidencias%20Proyecto%203/README.md).
+5. **Comprobar la API y la persistencia** con la [evidencia del despliegue](Evidencias%20Proyecto%203/terraform-apply-persistence.md) y revisar la [demostración CRUD](Evidencias%20Proyecto%203/demo-crud-api.md). El resto de las capturas y registros está en el [índice de evidencias](Evidencias%20Proyecto%203/README.md).
 
 ## Flujo previsto
 
@@ -45,7 +45,7 @@ La API representa un catálogo JSON de más de 50 productos e insumos de una emp
 - `PUT /products/{sku}`: actualiza el nombre y la categoría de un producto existente.
 - `DELETE /products/{sku}`: elimina un producto existente.
 
-Como demostración complementaria, se consultó el catálogo y se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: listado (`200`), creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo. El detalle paso a paso y las siete capturas están en [`Evidencias Proyecto 3/demo-crud-api.md`](../Evidencias%20Proyecto%203/demo-crud-api.md).
+Como demostración complementaria, se consultó el catálogo y se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: listado (`200`), creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo. El detalle paso a paso y las siete capturas están en [`Evidencias Proyecto 3/demo-crud-api.md`](Evidencias%20Proyecto%203/demo-crud-api.md).
 
 La aplicación utiliza capas de dominio, aplicación, API e infraestructura. El JSON se inicializa con los productos de ejemplo solo si todavía no existe; las altas posteriores se guardan en el archivo. No se usa una base de datos.
 
@@ -62,7 +62,7 @@ Antes de habilitar el job:
 3. Añadir en GitHub los secretos de repositorio `HARBOR_USERNAME` y `HARBOR_PASSWORD`. No poner credenciales en el YAML, el repositorio ni los logs.
 4. Restringir el permiso de escritura del repositorio a mantenedores de confianza. El plan actual de GitHub no permite proteger `main` en este repositorio privado; por eso el job privilegiado se limita a eventos `push` en `main` y `workflow_dispatch` en `main`, y nunca corre para `pull_request`.
 
-Las ejecuciones exitosas del workflow validaron el flujo de extremo a extremo e incluyeron pruebas negativas: Cosign rechazó una identidad OIDC no autorizada y un digest alterado. CI publicó la imagen por digest, verificó firma y attestation CycloneDX y publicó el SBOM. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado. Las capturas de ambos jobs y de las pruebas negativas están en [`Evidencias Proyecto 3/`](../Evidencias%20Proyecto%203/README.md).
+Las ejecuciones exitosas del workflow validaron el flujo de extremo a extremo e incluyeron pruebas negativas: Cosign rechazó una identidad OIDC no autorizada y un digest alterado. CI publicó la imagen por digest, verificó firma y attestation CycloneDX y publicó el SBOM. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado. Las capturas de ambos jobs y de las pruebas negativas están en [`Evidencias Proyecto 3/`](Evidencias%20Proyecto%203/README.md).
 
 #### Red local de Harbor
 
@@ -115,7 +115,7 @@ GitHub Actions también genera el SBOM de sus builds y lo publica como artefacto
 
 ### Entorno local con Terraform
 
-Terraform descarga desde Harbor y despliega por digest la imagen verificada por CI. El digest se recibe mediante la variable `image_digest`; el provider Docker administra el contenedor y el volumen persistente `pin-catalog-data`. Harbor sigue gestionado por Docker Compose. El puerto 8001 queda publicado solo en `127.0.0.1`. Se aplicó y verificó la imagen `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`; responde el endpoint de salud, el catálogo lista 73 productos y el volumen está montado en `/data`. La evidencia detallada está en [`Evidencias Proyecto 3/terraform-apply-persistence.md`](../Evidencias%20Proyecto%203/terraform-apply-persistence.md).
+Terraform descarga desde Harbor y despliega por digest la imagen verificada por CI. El digest se recibe mediante la variable `image_digest`; el provider Docker administra el contenedor y el volumen persistente `pin-catalog-data`. Harbor sigue gestionado por Docker Compose. El puerto 8001 queda publicado solo en `127.0.0.1`. Se aplicó y verificó la imagen `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`; responde el endpoint de salud, el catálogo lista 73 productos y el volumen está montado en `/data`. La evidencia detallada está en [`Evidencias Proyecto 3/terraform-apply-persistence.md`](Evidencias%20Proyecto%203/terraform-apply-persistence.md).
 
 Para ejecutar el flujo local, el host debe resolver `harbor.test` y confiar en la CA de Harbor. El script [`scripts/deploy-harbor-image.sh`](scripts/deploy-harbor-image.sh) crea una configuración temporal de Docker, solicita interactivamente el usuario y la contraseña de una cuenta robot con permiso de descarga, y pasa explícitamente el archivo `config.json` al provider de Terraform. Docker almacena la credencial sin cifrar en ese archivo temporal mientras se ejecuta el script; el directorio tiene permisos restrictivos y se elimina al terminar. El script también descarga Cosign `v3.1.6` en un directorio temporal y comprueba su SHA-256. Luego verifica la firma y la attestation del digest indicado, genera y muestra el plan y solo ejecuta `apply` si se escribe `APPLY`. Utiliza el mismo plan revisado para aplicar y elimina la configuración, Cosign y el archivo de plan temporales al terminar, incluso ante errores. No guarda credenciales en Terraform ni en el repositorio.
 
@@ -136,9 +136,9 @@ El digest mostrado es el desplegado y comprobado en esta entrega. Para desplegar
 ### Seguridad y publicación
 
 - **Firma y attestation:** la firma OIDC y la attestation CycloneDX están asociadas en Harbor a `harbor.test/pin-catalog/pin-catalog-api@sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`. 
-- Su verificación se documenta en la [cronología](../Evidencias%20Proyecto%203/cronologia-implementacion.md). 
+- Su verificación se documenta en la [cronología](Evidencias%20Proyecto%203/cronologia-implementacion.md).
 - La clave pública [`cosign.pub`](cosign.pub) corresponde solo a la firma local histórica.
-- **Publicación en Harbor:** los comandos, el resultado y las evidencias del flujo de CI también están en la [cronología](../Evidencias%20Proyecto%203/cronologia-implementacion.md).
+- **Publicación en Harbor:** los comandos, el resultado y las evidencias del flujo de CI también están en la [cronología](Evidencias%20Proyecto%203/cronologia-implementacion.md).
 
 ### Automatización e infraestructura
 
@@ -147,4 +147,4 @@ El digest mostrado es el desplegado y comprobado en esta entrega. Para desplegar
 
 ### Documentación y evidencias
 
-- [Índice de evidencias](../Evidencias%20Proyecto%203/README.md), con la cronología y los documentos de detalle.
+- [Índice de evidencias](Evidencias%20Proyecto%203/README.md), con la cronología y los documentos de detalle.
