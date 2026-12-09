@@ -4,8 +4,10 @@ IMAGE := pin-catalog-api:local
 VOLUME := pin-catalog-data
 SYFT_IMAGE := anchore/syft:v1.57.2
 SBOM_PATH := artifacts/sbom/pin-catalog-api.cdx.json
+IMAGE_DIGEST ?=
+export IMAGE_DIGEST
 
-.PHONY: help setup test run docker-build sbom docker-volume docker-run
+.PHONY: help setup test run docker-build sbom docker-volume docker-run terraform-deploy
 
 help:
 	@echo "make setup         Crear el entorno virtual e instalar dependencias de desarrollo"
@@ -15,6 +17,7 @@ help:
 	@echo "make sbom          Generar SBOM CycloneDX de la imagen local"
 	@echo "make docker-volume Crear el volumen persistente del catálogo"
 	@echo "make docker-run    Construir e iniciar la aplicación en Docker"
+	@echo "make terraform-deploy IMAGE_DIGEST=<digest> Verificar y desplegar la imagen de Harbor"
 
 setup: $(VENV)/.installed
 
@@ -49,3 +52,7 @@ docker-run: docker-build docker-volume
 	docker run --rm --name pin-catalog-api -p 8000:8000 \
 		--mount source=$(VOLUME),target=/data \
 		$(IMAGE)
+
+terraform-deploy:
+	@test -n "$${IMAGE_DIGEST}" || { echo "Uso: make terraform-deploy IMAGE_DIGEST=sha256:<64 caracteres hexadecimales>" >&2; exit 2; }
+	./scripts/deploy-harbor-image.sh "$${IMAGE_DIGEST}"

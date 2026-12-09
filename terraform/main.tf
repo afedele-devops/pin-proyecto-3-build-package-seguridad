@@ -11,10 +11,38 @@ terraform {
 
 provider "docker" {
   host = "unix:///var/run/docker.sock"
+
+  registry_auth {
+    address     = "harbor.test"
+    config_file = local.docker_config_file
+  }
 }
 
-data "docker_image" "api" {
-  name = "pin-catalog-api:local"
+variable "docker_config_file" {
+  description = "Ruta al config.json de Docker que contiene la autenticación del registro."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "image_digest" {
+  description = "Digest sha256 de la imagen publicada y verificada por CI."
+  type        = string
+
+  validation {
+    condition     = can(regex("^sha256:[a-f0-9]{64}$", var.image_digest))
+    error_message = "image_digest debe tener el formato sha256 seguido de 64 caracteres hexadecimales."
+  }
+}
+
+locals {
+  api_image          = "harbor.test/pin-catalog/pin-catalog-api@${var.image_digest}"
+  docker_config_file = var.docker_config_file != null ? var.docker_config_file : pathexpand("~/.docker/config.json")
+}
+
+resource "docker_image" "api" {
+  name         = local.api_image
+  keep_locally = true
 }
 
 resource "docker_volume" "catalog" {
@@ -23,7 +51,7 @@ resource "docker_volume" "catalog" {
 
 resource "docker_container" "api" {
   name           = "pin-catalog-api"
-  image          = data.docker_image.api.id
+  image          = docker_image.api.image_id
   remove_volumes = false
 
   ports {

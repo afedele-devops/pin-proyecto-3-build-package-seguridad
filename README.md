@@ -16,6 +16,8 @@ Construir un artefacto reproducible, generar su SBOM, firmarlo con Cosign, publi
 - CycloneDX o SPDX para el SBOM
 - Harbor (opción local con Docker Compose) o Nexus
 
+Versiones comprobadas en el entorno de trabajo: Python 3.14.4 en el host y Python 3.12 en CI; Docker Engine/CLI 29.9.2; Terraform 1.16.2; GNU Make 4.4.1; Syft `v1.57.2`. CI instala Cosign con `sigstore/cosign-installer@v4.1.4`; el script local descarga temporalmente Cosign `v3.1.6` y comprueba su SHA-256.
+
 ## Flujo previsto
 
 Pruebas y build del artefacto → generación y validación del SBOM → publicación de la imagen en Harbor → firma Cosign ligada al digest publicado → verificación de la firma y la attestation en GitHub Actions.
@@ -35,7 +37,7 @@ La API representa un catálogo JSON de más de 50 productos e insumos de una emp
 - `PUT /products/{sku}`: actualiza el nombre y la categoría de un producto existente.
 - `DELETE /products/{sku}`: elimina un producto existente.
 
-Como demostración complementaria, se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo; las capturas secuenciales se incluyen con las evidencias del paquete final.
+Como demostración complementaria, se consultó el catálogo y se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: listado (`200`), creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo; las siete capturas secuenciales se incluyen con las evidencias del paquete final.
 
 La aplicación utiliza capas de dominio, aplicación, API e infraestructura. El JSON se inicializa con los productos de ejemplo solo si todavía no existe; las altas posteriores se guardan en el archivo. No se usa una base de datos.
 
@@ -52,7 +54,26 @@ Antes de habilitar el job:
 3. Añadir en GitHub los secretos de repositorio `HARBOR_USERNAME` y `HARBOR_PASSWORD`. No poner credenciales en el YAML, el repositorio ni los logs.
 4. Restringir el permiso de escritura del repositorio a mantenedores de confianza. El plan actual de GitHub no permite proteger `main` en este repositorio privado; por eso el job privilegiado se limita a eventos `push` en `main` y `workflow_dispatch` en `main`, y nunca corre para `pull_request`.
 
-La ejecución remota [48000232463](https://github.com/afedele-devops/pin-proyecto-3-build-package-seguridad/actions/runs/48000232463) validó el flujo de extremo a extremo. La ejecución posterior [48057706801](https://github.com/afedele-devops/pin-proyecto-3-build-package-seguridad/actions/runs/48057706801) volvió a pasar e incluyó pruebas negativas: Cosign rechazó una identidad OIDC no autorizada y un digest alterado. El run publicó la imagen por digest, verificó firma y attestation CycloneDX y publicó el SBOM. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado.
+Las ejecuciones exitosas del workflow validaron el flujo de extremo a extremo e incluyeron pruebas negativas: Cosign rechazó una identidad OIDC no autorizada y un digest alterado. CI publicó la imagen por digest, verificó firma y attestation CycloneDX y publicó el SBOM. El acceso a Rekor es público; la imagen sigue alojada en Harbor privado. Las capturas de ambos jobs y de las pruebas negativas están en [`Evidencias Proyecto 3/`](../Evidencias%20Proyecto%203/README.md).
+
+#### Red local de Harbor
+
+La VM usa la red NAT `default` de libvirt en `virbr0`, con la IP reservada `192.168.122.50`; el host resuelve `harbor.test` a esa dirección. HTTPS usa el puerto `443`; HTTP `8080` redirige a HTTPS. Las pruebas desde un teléfono conectado a la Wi‑Fi no alcanzaron ninguno de esos puertos y el router no tiene reenvíos para ellos. La red NAT `default` permite comunicación entre sus máquinas virtuales: por eso el alcance probado es que Harbor no está publicado en la LAN/Internet, no un aislamiento absoluto entre huéspedes virtuales. La captura de la publicación inicial por HTTP con `admin` documenta una etapa previa, no el flujo final de CI por HTTPS con cuenta robot.
+
+#### Verificación de la firma local con clave pública
+
+La publicación inicial también se firmó con una clave local protegida. La clave pública [`cosign.pub`](cosign.pub) permite verificar esa firma para el digest original:
+
+```bash
+IMAGE='harbor.test:8080/pin-catalog/pin-catalog-api@sha256:86d03b2bc181e563876b37ceed63ab30913d3991d46361b5a6b8086b8adc2875'
+cosign verify \
+  --key cosign.pub \
+  --insecure-ignore-tlog=true \
+  --allow-http-registry=true \
+  "$IMAGE"
+```
+
+Esta verificación corresponde a la firma local del digest `86d03b…`; se omite la verificación de transparencia para esa firma. No es una firma keyless ni la imagen actualmente desplegada. El digest `4b5b8d…` desplegado por Terraform se verificó aparte con la identidad OIDC de CI y su attestation CycloneDX. La clave privada y su frase de paso no forman parte del repositorio.
 
 ### Ejecutar localmente
 
@@ -73,22 +94,29 @@ make docker-run
 
 `make docker-run` construye la imagen, crea el volumen si hace falta e inicia el contenedor en primer plano; detenerlo con `Ctrl+C`. También se puede ejecutar `make docker-build` por separado. El volumen conserva el JSON al eliminar y recrear el contenedor.
 
-`make sbom` genera el SBOM CycloneDX de la imagen local en `artifacts/sbom/pin-catalog-api.cdx.json`. GitHub Actions genera SBOM para sus builds y los publica como artefactos de las ejecuciones.
+`make sbom` genera el SBOM CycloneDX de la imagen local en `artifacts/sbom/pin-catalog-api.cdx.json`. El paquete también incluye `artifacts/sbom/pin-catalog-api-4b5b8d.cdx.json`, generado y validado contra el digest desplegado, y la imagen Docker exportada en `artifacts/images/pin-catalog-api-4b5b8d.tar`.
+
+Para cargar el artefacto incluido:
+
+```bash
+docker load --input artifacts/images/pin-catalog-api-4b5b8d.tar
+docker image inspect pin-catalog-api:release-4b5b8d
+```
+
+GitHub Actions también genera el SBOM de sus builds y lo publica como artefacto de la ejecución.
 
 ### Entorno local con Terraform
 
-Terraform administra el contenedor de la API y el volumen persistente `pin-catalog-data`; Harbor permanece gestionado por Docker Compose. El contenedor usa la imagen local `pin-catalog-api:local` y publica el puerto 8001 solo en `127.0.0.1` para evitar el conflicto con `penpot-mcp`, que ya usa el puerto 8000.
+Terraform descarga desde Harbor y despliega por digest la imagen verificada por CI. El digest se recibe mediante la variable `image_digest`; el provider Docker administra el contenedor y el volumen persistente `pin-catalog-data`. Harbor sigue gestionado por Docker Compose. El puerto 8001 queda publicado solo en `127.0.0.1`. Se aplicó y verificó la imagen `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`; responde el endpoint de salud, el catálogo lista 73 productos y el volumen está montado en `/data`. La evidencia detallada está en [`Evidencias Proyecto 3/14-terraform-apply-persistence.md`](../Evidencias%20Proyecto%203/14-terraform-apply-persistence.md).
 
-Terraform se aplicó con autorización. `GET http://127.0.0.1:8001/health` respondió `{"status":"ok"}`; un registro temporal sobrevivió al reinicio del contenedor y fue eliminado después. Un `terraform plan` posterior no mostró cambios. Harbor y la VM no se modificaron durante esta aplicación.
+Para ejecutar el flujo local, el host debe resolver `harbor.test` y confiar en la CA de Harbor. El script [`scripts/deploy-harbor-image.sh`](scripts/deploy-harbor-image.sh) crea una configuración temporal de Docker, solicita interactivamente el usuario y la contraseña de una cuenta robot con permiso de descarga, y pasa explícitamente el archivo `config.json` al provider de Terraform. Docker almacena la credencial sin cifrar en ese archivo temporal mientras se ejecuta el script; el directorio tiene permisos restrictivos y se elimina al terminar. El script también descarga Cosign `v3.1.6` en un directorio temporal y comprueba su SHA-256. Luego verifica la firma y la attestation del digest indicado, genera y muestra el plan y solo ejecuta `apply` si se escribe `APPLY`. Utiliza el mismo plan revisado para aplicar y elimina la configuración, Cosign y el archivo de plan temporales al terminar, incluso ante errores. No guarda credenciales en Terraform ni en el repositorio.
 
 ```bash
-make docker-build
-terraform -chdir=terraform init
-terraform -chdir=terraform validate
-terraform -chdir=terraform plan
+make terraform-deploy \
+  IMAGE_DIGEST=sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2
 ```
 
-Revisar el plan antes de aplicar. `terraform apply` crea el contenedor y el volumen en el daemon Docker local configurado en `unix:///var/run/docker.sock`; no despliega ni modifica Harbor. No aplicar cambios sin autorización. El estado local de Terraform no debe compartirse: está excluido por `.gitignore`. `terraform init` genera `.terraform.lock.hcl`; revisar y versionar ese archivo para fijar la versión del provider. Incluir en Git los archivos fuente de `terraform/` y el lockfile, pero nunca el directorio `.terraform/` ni el estado local.
+El digest mostrado es el desplegado y comprobado en esta entrega. Para desplegar otra versión, reemplazarlo por el digest verificado que se quiera usar. El script no elimina el estado de Terraform ni la imagen descargada por Docker: ambos son datos persistentes del despliegue. El estado local no debe compartirse y está excluido por `.gitignore`. Incluir en Git los archivos fuente de `terraform/` y `.terraform.lock.hcl`, nunca el directorio `.terraform/` ni el estado local.
 
 ## Entregables
 
