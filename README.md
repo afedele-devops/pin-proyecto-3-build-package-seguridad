@@ -18,6 +18,14 @@ Construir un artefacto reproducible, generar su SBOM, firmarlo con Cosign, publi
 
 Versiones comprobadas en el entorno de trabajo: Python 3.14.4 en el host y Python 3.12 en CI; Docker Engine/CLI 29.9.2; Terraform 1.16.2; GNU Make 4.4.1; Syft `v1.57.2`. CI instala Cosign con `sigstore/cosign-installer@v4.1.4`; el script local descarga temporalmente Cosign `v3.1.6` y comprueba su SHA-256.
 
+## Pasos para reproducir el flujo completo
+
+1. **Preparar y probar la aplicación** siguiendo [Ejecutar localmente](#ejecutar-localmente).
+2. **Construir la imagen y generar el SBOM** según [Construir y ejecutar con Docker](#construir-y-ejecutar-con-docker).
+3. **Publicar, firmar y verificar la imagen en CI**; el flujo y sus requisitos están en [GitHub Actions, Harbor y Cosign](#github-actions-harbor-y-cosign). El workflow se ejecuta para `push` a `main` o `workflow_dispatch` en `main`; los `pull_request` no publican en Harbor.
+4. **Desplegar el digest verificado** mediante [Terraform](#entorno-local-con-terraform). El script verifica firma y attestation, presenta el plan y requiere escribir `APPLY` para ejecutarlo.
+5. **Comprobar la API y la persistencia** con la [evidencia del despliegue](../Evidencias%20Proyecto%203/terraform-apply-persistence.md) y revisar la [demostración CRUD](../Evidencias%20Proyecto%203/demo-crud-api.md). El resto de las capturas y registros está en el [índice de evidencias](../Evidencias%20Proyecto%203/README.md).
+
 ## Flujo previsto
 
 Pruebas y build del artefacto → generación y validación del SBOM → publicación de la imagen en Harbor → firma Cosign ligada al digest publicado → verificación de la firma y la attestation en GitHub Actions.
@@ -37,7 +45,7 @@ La API representa un catálogo JSON de más de 50 productos e insumos de una emp
 - `PUT /products/{sku}`: actualiza el nombre y la categoría de un producto existente.
 - `DELETE /products/{sku}`: elimina un producto existente.
 
-Como demostración complementaria, se consultó el catálogo y se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: listado (`200`), creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo; las siete capturas secuenciales se incluyen con las evidencias del paquete final.
+Como demostración complementaria, se consultó el catálogo y se ejecutó el ciclo CRUD contra la API en `127.0.0.1:8001`: listado (`200`), creación (`201`), lectura (`200`), actualización (`200`), lectura actualizada (`200`), eliminación (`204`) y consulta final (`404`). El SKU de prueba se retiró del catálogo. El detalle paso a paso y las siete capturas están en [`Evidencias Proyecto 3/demo-crud-api.md`](../Evidencias%20Proyecto%203/demo-crud-api.md).
 
 La aplicación utiliza capas de dominio, aplicación, API e infraestructura. El JSON se inicializa con los productos de ejemplo solo si todavía no existe; las altas posteriores se guardan en el archivo. No se usa una base de datos.
 
@@ -107,7 +115,7 @@ GitHub Actions también genera el SBOM de sus builds y lo publica como artefacto
 
 ### Entorno local con Terraform
 
-Terraform descarga desde Harbor y despliega por digest la imagen verificada por CI. El digest se recibe mediante la variable `image_digest`; el provider Docker administra el contenedor y el volumen persistente `pin-catalog-data`. Harbor sigue gestionado por Docker Compose. El puerto 8001 queda publicado solo en `127.0.0.1`. Se aplicó y verificó la imagen `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`; responde el endpoint de salud, el catálogo lista 73 productos y el volumen está montado en `/data`. La evidencia detallada está en [`Evidencias Proyecto 3/14-terraform-apply-persistence.md`](../Evidencias%20Proyecto%203/14-terraform-apply-persistence.md).
+Terraform descarga desde Harbor y despliega por digest la imagen verificada por CI. El digest se recibe mediante la variable `image_digest`; el provider Docker administra el contenedor y el volumen persistente `pin-catalog-data`. Harbor sigue gestionado por Docker Compose. El puerto 8001 queda publicado solo en `127.0.0.1`. Se aplicó y verificó la imagen `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`; responde el endpoint de salud, el catálogo lista 73 productos y el volumen está montado en `/data`. La evidencia detallada está en [`Evidencias Proyecto 3/terraform-apply-persistence.md`](../Evidencias%20Proyecto%203/terraform-apply-persistence.md).
 
 Para ejecutar el flujo local, el host debe resolver `harbor.test` y confiar en la CA de Harbor. El script [`scripts/deploy-harbor-image.sh`](scripts/deploy-harbor-image.sh) crea una configuración temporal de Docker, solicita interactivamente el usuario y la contraseña de una cuenta robot con permiso de descarga, y pasa explícitamente el archivo `config.json` al provider de Terraform. Docker almacena la credencial sin cifrar en ese archivo temporal mientras se ejecuta el script; el directorio tiene permisos restrictivos y se elimina al terminar. El script también descarga Cosign `v3.1.6` en un directorio temporal y comprueba su SHA-256. Luego verifica la firma y la attestation del digest indicado, genera y muestra el plan y solo ejecuta `apply` si se escribe `APPLY`. Utiliza el mismo plan revisado para aplicar y elimina la configuración, Cosign y el archivo de plan temporales al terminar, incluso ante errores. No guarda credenciales en Terraform ni en el repositorio.
 
@@ -118,12 +126,25 @@ make terraform-deploy \
 
 El digest mostrado es el desplegado y comprobado en esta entrega. Para desplegar otra versión, reemplazarlo por el digest verificado que se quiera usar. El script no elimina el estado de Terraform ni la imagen descargada por Docker: ambos son datos persistentes del despliegue. El estado local no debe compartirse y está excluido por `.gitignore`. Incluir en Git los archivos fuente de `terraform/` y `.terraform.lock.hcl`, nunca el directorio `.terraform/` ni el estado local.
 
-## Entregables
+## Contenido de la entrega
 
-- `Dockerfile` y artefacto construido.
-- SBOM generado.
-- Firma digital con Cosign.
-- Publicación en Harbor/Nexus.
-- Workflow `.yml` que valide firmas.
-- Archivos Terraform para preparar el entorno básico.
-- Documentación y evidencias de ejecución.
+### Artefactos
+
+- **Imagen:** [`Dockerfile`](Dockerfile) y [exportación Docker del digest desplegado](artifacts/images/pin-catalog-api-4b5b8d.tar).
+- **SBOM:** [CycloneDX del digest desplegado](artifacts/sbom/pin-catalog-api-4b5b8d.cdx.json) y [SBOM de la imagen local](artifacts/sbom/pin-catalog-api.cdx.json).
+
+### Seguridad y publicación
+
+- **Firma y attestation:** la firma OIDC y la attestation CycloneDX están asociadas en Harbor a `harbor.test/pin-catalog/pin-catalog-api@sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`. 
+- Su verificación se documenta en la [cronología](../Evidencias%20Proyecto%203/cronologia-implementacion.md). 
+- La clave pública [`cosign.pub`](cosign.pub) corresponde solo a la firma local histórica.
+- **Publicación en Harbor:** los comandos, el resultado y las evidencias del flujo de CI también están en la [cronología](../Evidencias%20Proyecto%203/cronologia-implementacion.md).
+
+### Automatización e infraestructura
+
+- **CI:** [workflow de GitHub Actions](.github/workflows/ci.yml), que construye la imagen, genera y valida el SBOM, publica la imagen y verifica la firma y la attestation.
+- **Terraform:** [`terraform/main.tf`](terraform/main.tf), [`terraform/.terraform.lock.hcl`](terraform/.terraform.lock.hcl) y el [script de despliegue](scripts/deploy-harbor-image.sh).
+
+### Documentación y evidencias
+
+- [Índice de evidencias](../Evidencias%20Proyecto%203/README.md), con la cronología y los documentos de detalle.
