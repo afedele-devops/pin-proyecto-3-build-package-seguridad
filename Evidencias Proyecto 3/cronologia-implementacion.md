@@ -40,7 +40,6 @@ En esta etapa se trabajó en la VM Linux `harbor-cosign`, accedida por SSH desde
 Tras comprobar la firma local, se revisó cómo quedan la imagen y su artefacto de firma asociados a un digest en el proyecto privado de Harbor. Esta etapa también reúne los comandos y el resultado de publicación, para relacionar la acción de push con el contenido que quedó disponible en el registro.
 
 - [`harbor-image-signed.png`](harbor-image-signed.png) y [`harbor-image-digest-signature-artifact.png`](harbor-image-digest-signature-artifact.png): imagen y artefactos de firma visibles en Harbor, asociados al digest.
-- [`harbor-artefactos-firmados.png`](harbor-artefactos-firmados.png): vista recortada del proyecto y sus artefactos de firma en Harbor.
 - [`harbor-push-commands.png`](harbor-push-commands.png) y [`harbor-push-result.png`](harbor-push-result.png): comandos de publicación y resultado/digest devuelto por el registro.
 
 **Advertencia de alcance:** estas capturas corresponden a la publicación inicial por HTTP y al digest local histórico `sha256:86d03b…`. No son evidencia de la publicación final HTTPS con cuenta robot ni de la firma OIDC de CI. El digest final `sha256:4b5b8d…` y su verificación OIDC se documentan en las secciones posteriores.
