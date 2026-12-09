@@ -85,31 +85,69 @@ Esta verificación corresponde a la firma local del digest `86d03b…`; se omite
 
 ### Ejecutar localmente
 
-```bash
-make setup
-make run
-```
+Desde la raíz del proyecto, con Python 3 y GNU Make instalados:
 
-Ejecutar `make test` para correr las pruebas. La documentación interactiva de FastAPI queda disponible en `/docs`. Las dependencias de ejecución están en `requirements.txt`; `requirements-dev.txt` añade las de pruebas.
+1. Crear el entorno virtual e instalar las dependencias:
+   ```bash
+   make setup
+   ```
+2. Ejecutar las pruebas:
+   ```bash
+   make test
+   ```
+3. Iniciar la API en modo desarrollo:
+   ```bash
+   make run
+   ```
+   El servidor queda en primer plano y se detiene con `Ctrl+C`.
+
+La API queda disponible en `http://127.0.0.1:8000`; la documentación interactiva está en [`http://127.0.0.1:8000/docs`](http://127.0.0.1:8000/docs) y el estado se consulta en [`http://127.0.0.1:8000/health`](http://127.0.0.1:8000/health).
+
+En esta modalidad, el catálogo se guarda por defecto en `data/products.json`. Las operaciones que crean, actualizan o eliminan productos modifican ese archivo local.
+
+Las dependencias de ejecución están en `requirements.txt`; `requirements-dev.txt` añade las dependencias de pruebas.
 
 ### Construir y ejecutar con Docker
 
+#### Construir la imagen
+
 ```bash
 make docker-build
+```
+
+Construye la imagen local `pin-catalog-api:local`.
+
+#### Generar el SBOM local
+
+```bash
 make sbom
+```
+
+Genera el SBOM CycloneDX en `artifacts/sbom/pin-catalog-api.cdx.json`. Este objetivo también ejecuta `make docker-build` antes de analizar la imagen.
+
+#### Ejecutar la aplicación en Docker
+
+```bash
 make docker-run
 ```
 
-`make docker-run` construye la imagen, crea el volumen si hace falta e inicia el contenedor en primer plano; detenerlo con `Ctrl+C`. También se puede ejecutar `make docker-build` por separado. El volumen conserva el JSON al eliminar y recrear el contenedor.
+Este objetivo construye la imagen, crea el volumen local `pin-catalog-data-local` si hace falta e inicia el contenedor `pin-catalog-api-local` en primer plano, publicado en `http://127.0.0.1:8000`. Detenerlo con `Ctrl+C`. El volumen local conserva el catálogo al eliminar y recrear el contenedor; es independiente del contenedor y volumen `pin-catalog-api`/`pin-catalog-data` que administra Terraform.
 
-`make sbom` genera el SBOM CycloneDX de la imagen local en `artifacts/sbom/pin-catalog-api.cdx.json`. El paquete también incluye `artifacts/sbom/pin-catalog-api-4b5b8d.cdx.json`, generado y validado contra el digest desplegado, y la imagen Docker exportada en `artifacts/images/pin-catalog-api-4b5b8d.tar`.
+El paquete también incluye `artifacts/sbom/pin-catalog-api-4b5b8d.cdx.json`, generado y validado contra el digest desplegado, y la imagen Docker exportada en `artifacts/images/pin-catalog-api-4b5b8d.tar`.
 
-Para cargar el artefacto incluido:
+#### Cargar la imagen incluida
 
 ```bash
 docker load --input artifacts/images/pin-catalog-api-4b5b8d.tar
+```
+
+Docker la carga con la etiqueta `pin-catalog-api:release-4b5b8d`. Para comprobar su identidad y sus referencias:
+
+```bash
 docker image inspect pin-catalog-api:release-4b5b8d
 ```
+
+El campo `Id` y el `RepoDigest` de Harbor deben corresponder al digest desplegado: `sha256:4b5b8d176e90d699c5a2a61bd9aa2a891584f17392dc23c6b21bc002d46d14b2`.
 
 GitHub Actions también genera el SBOM de sus builds y lo publica como artefacto de la ejecución.
 
