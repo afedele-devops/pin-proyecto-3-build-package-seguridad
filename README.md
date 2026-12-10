@@ -186,3 +186,5 @@ El digest mostrado es el desplegado y comprobado en esta entrega. Para desplegar
 ### Documentación y evidencias
 
 - [Índice de evidencias](Evidencias%20Proyecto%203/README.md), con la cronología y los documentos de detalle.
+
+Disparar
